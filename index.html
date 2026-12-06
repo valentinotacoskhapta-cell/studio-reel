@@ -55,6 +55,11 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
     <button id="camBtn" class="main">Activer la caméra</button>
     <button id="flip" disabled style="width:auto">🔄</button>
   </div>
+  <div class="row" style="margin-top:12px"><span>Cadrage</span>
+    <select id="fmt" style="font:600 16px inherit;padding:8px;border-radius:10px;background:#2a2a35;color:#f4f4f6;border:0">
+      <option value="wide" selected>Large 3:4 (tout le champ)</option>
+      <option value="tall">Plein écran 9:16 (zoomé)</option>
+    </select></div>
   <label class="chk"><input id="mic" type="checkbox"> Enregistrer aussi ma voix (micro)</label>
   <div class="small">Si tu actives le micro, mets des écouteurs, sinon le micro capte la musique du haut-parleur.</div>
   <div class="row" style="margin-top:12px"><span>Compensation Bluetooth</span><strong id="latval">0 ms</strong></div>
@@ -137,7 +142,9 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
     }
     if(camStream) camStream.getTracks().forEach(function(t){t.stop()});
     return navigator.mediaDevices.getUserMedia({
-      video:{facingMode:facing, width:{ideal:1080}, height:{ideal:1920}, aspectRatio:{ideal:9/16}, frameRate:{ideal:30}},
+      video: ($('fmt').value === 'tall')
+        ? {facingMode:facing, width:{ideal:1080}, height:{ideal:1920}, aspectRatio:{ideal:9/16}, frameRate:{ideal:30}}
+        : {facingMode:facing, height:{ideal:1440}, aspectRatio:{ideal:3/4}, frameRate:{ideal:30}},
       audio: $('mic').checked ? {echoCancellation:false, noiseSuppression:false, autoGainControl:false} : false
     }).then(function(s){
       camStream = s;
@@ -159,6 +166,7 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
   $('camBtn').addEventListener('click', function(){ getCtx(); startCam(); });
   $('flip').addEventListener('click', function(){ facing = facing === 'user' ? 'environment' : 'user'; startCam(); });
   $('mic').addEventListener('change', function(){ if(camStream) startCam(); });
+  $('fmt').addEventListener('change', function(){ if(camStream) startCam(); });
 
   function updateRecBtn(){ $('rec').disabled = !(buffer && camStream); }
 
