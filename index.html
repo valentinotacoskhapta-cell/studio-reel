@@ -21,8 +21,9 @@ input[type=range]{width:100%}
 .row{display:flex;gap:8px;align-items:center;justify-content:space-between}
 .row button{margin-top:0}
 .small{font-size:13px;color:var(--mut)}
-.stage{position:relative;background:#000;border-radius:16px;overflow:hidden;aspect-ratio:9/16;margin-bottom:12px}
-.stage video{width:100%;height:100%;object-fit:cover;display:block}
+.stage{--ar:.5625;position:relative;background:#000;border-radius:16px;overflow:hidden;width:min(100%,calc(70vh*var(--ar)));aspect-ratio:var(--ar);margin:0 auto 6px}
+.stage video{width:100%;height:100%;object-fit:contain;display:block}
+#camInfo{text-align:center;margin-bottom:12px}
 .stage video.mirror{transform:scaleX(-1)}
 #count{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:120px;font-weight:800;background:rgba(0,0,0,.35)}
 #recbadge{position:absolute;top:12px;left:12px;background:var(--acc);padding:4px 10px;border-radius:99px;font-size:13px;font-weight:700;display:none}
@@ -61,12 +62,13 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
   <div class="small">Écouteurs AirPods : essaie 150 à 250 ms. Haut-parleur ou filaire : 0.</div>
 </div>
 
-<div class="stage">
+<div class="stage" id="stage">
   <video id="cam" playsinline muted autoplay></video>
   <video id="play" class="hide" playsinline controls></video>
   <div id="recbadge">● REC</div>
   <div id="count"></div>
 </div>
+<div id="camInfo" class="small"></div>
 
 <div id="recControls">
   <button id="rec" class="main" disabled>● Filmer</button>
@@ -135,11 +137,18 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
     }
     if(camStream) camStream.getTracks().forEach(function(t){t.stop()});
     return navigator.mediaDevices.getUserMedia({
-      video:{facingMode:facing, width:{ideal:1080}, height:{ideal:1920}, frameRate:{ideal:30}},
+      video:{facingMode:facing, width:{ideal:1080}, height:{ideal:1920}, aspectRatio:{ideal:9/16}, frameRate:{ideal:30}},
       audio: $('mic').checked ? {echoCancellation:false, noiseSuppression:false, autoGainControl:false} : false
     }).then(function(s){
       camStream = s;
       var v = $('cam'); v.srcObject = s; v.classList.toggle('mirror', facing === 'user');
+      v.onloadedmetadata = function(){
+        var w = v.videoWidth, h = v.videoHeight;
+        if(w && h){
+          $('stage').style.setProperty('--ar', (w/h).toFixed(4));
+          $('camInfo').textContent = 'Image filmée : ' + w + '×' + h + (w > h ? ' (paysage : tourne le téléphone ou active le verrouillage portrait)' : ' (portrait)');
+        }
+      };
       v.classList.remove('hide'); $('play').classList.add('hide');
       $('camBtn').textContent = 'Caméra active ✓'; $('flip').disabled = false;
       msg(''); updateRecBtn();
