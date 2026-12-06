@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Studio Reel</title>
+<style>
+:root{--bg:#0e0e12;--card:#1a1a22;--txt:#f4f4f6;--mut:#9a9aa8;--acc:#ff3d6e;--ok:#2ee59d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.4 -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 24px)}
+main{max-width:480px;margin:0 auto}
+h1{font-size:22px;margin:18px 0 4px}
+p.sub{color:var(--mut);margin:0 0 16px;font-size:14px}
+.card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:12px}
+.card h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 10px;font-weight:600}
+button,.btn{appearance:none;border:0;border-radius:12px;padding:12px 16px;font:600 16px inherit;background:#2a2a35;color:var(--txt);width:100%;margin-top:8px}
+button.main{background:var(--acc)}
+button:disabled{opacity:.4}
+input[type=file]{width:100%;color:var(--mut)}
+input[type=range]{width:100%}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.row button{margin-top:0}
+.small{font-size:13px;color:var(--mut)}
+.stage{position:relative;background:#000;border-radius:16px;overflow:hidden;aspect-ratio:9/16;margin-bottom:12px}
+.stage video{width:100%;height:100%;object-fit:cover;display:block}
+.stage video.mirror{transform:scaleX(-1)}
+#count{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:120px;font-weight:800;background:rgba(0,0,0,.35)}
+#recbadge{position:absolute;top:12px;left:12px;background:var(--acc);padding:4px 10px;border-radius:99px;font-size:13px;font-weight:700;display:none}
+label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
+#msg{color:#ffb4c4;font-size:14px;margin-top:8px;min-height:1em}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Studio Reel</h1>
+<p class="sub">Filme-toi avec ta musique qui joue. Elle est enregistrée directement dans la vidéo, déjà calée sur l'image.</p>
+
+<div class="card">
+  <h2>1 · Ta musique</h2>
+  <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac">
+  <div id="trackinfo" class="small" style="margin-top:8px"></div>
+  <div id="startbox" class="hide">
+    <div class="row" style="margin-top:12px"><span>Départ de la musique</span><strong id="startval">0:00</strong></div>
+    <input id="start" type="range" min="0" max="0" step="0.1" value="0">
+    <button id="prev">▶ Écouter à partir d'ici</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>2 · Caméra</h2>
+  <div class="row">
+    <button id="camBtn" class="main">Activer la caméra</button>
+    <button id="flip" disabled style="width:auto">🔄</button>
+  </div>
+  <label class="chk"><input id="mic" type="checkbox"> Enregistrer aussi ma voix (micro)</label>
+  <div class="small">Si tu actives le micro, mets des écouteurs, sinon le micro capte la musique du haut-parleur.</div>
+  <div class="row" style="margin-top:12px"><span>Compensation Bluetooth</span><strong id="latval">0 ms</strong></div>
+  <input id="lat" type="range" min="0" max="400" step="10" value="0">
+  <div class="small">Écouteurs AirPods : essaie 150 à 250 ms. Haut-parleur ou filaire : 0.</div>
+</div>
+
+<div class="stage">
+  <video id="cam" playsinline muted autoplay></video>
+  <video id="play" class="hide" playsinline controls></video>
+  <div id="recbadge">● REC</div>
+  <div id="count"></div>
+</div>
+
+<div id="recControls">
+  <button id="rec" class="main" disabled>● Filmer</button>
+</div>
+<div id="doneControls" class="hide">
+  <button id="share" class="main">Enregistrer / partager la vidéo</button>
+  <a id="dl" class="btn hide" style="display:block;text-align:center;text-decoration:none;margin-top:8px">Télécharger</a>
+  <button id="redo">Refaire une prise</button>
+</div>
+<div id="msg"></div>
+</main>
+
+<script>
+(function(){
+  var $ = function(id){return document.getElementById(id)};
+  var ctx = null, buffer = null, camStream = null, facing = 'user';
+  var previewSrc = null, recSrc = null, recorder = null, chunks = [], blob = null, mime = '';
+  var dest = null, timerStop = null;
+
+  function msg(t){ $('msg').textContent = t || ''; }
+  function fmt(s){ s = Math.max(0, s); var m = Math.floor(s/60), r = Math.floor(s%60); return m + ':' + (r<10?'0':'') + r; }
+  function getCtx(){
+    if(!ctx){ var AC = window.AudioContext || window.webkitAudioContext; ctx = new AC(); }
+    if(ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+
+  // ---- Fichier audio
+  $('file').addEventListener('change', function(){
+    var f = this.files && this.files[0];
+    if(!f) return;
+    msg('Lecture du fichier…');
+    var c = getCtx();
+    f.arrayBuffer().then(function(ab){
+      return new Promise(function(res, rej){ c.decodeAudioData(ab, res, rej); });
+    }).then(function(b){
+      buffer = b;
+      $('trackinfo').textContent = f.name + ' · ' + fmt(b.duration);
+      $('start').max = Math.max(0, b.duration - 1);
+      $('start').value = 0; $('startval').textContent = '0:00';
+      $('startbox').classList.remove('hide');
+      msg(''); updateRecBtn();
+    }).catch(function(){
+      msg("Impossible de lire ce fichier. Essaie un MP3, M4A ou WAV.");
+    });
+  });
+  $('start').addEventListener('input', function(){ $('startval').textContent = fmt(+this.value); stopPreview(); $('prev').textContent='▶ Écouter à partir d\'ici'; });
+  $('lat').addEventListener('input', function(){ $('latval').textContent = this.value + ' ms'; });
+
+  function stopPreview(){ if(previewSrc){ try{previewSrc.stop()}catch(e){} previewSrc = null; } }
+  $('prev').addEventListener('click', function(){
+    if(!buffer) return;
+    if(previewSrc){ stopPreview(); this.textContent = '▶ Écouter à partir d\'ici'; return; }
+    var c = getCtx();
+    previewSrc = c.createBufferSource(); previewSrc.buffer = buffer;
+    previewSrc.connect(c.destination);
+    previewSrc.onended = function(){ previewSrc = null; $('prev').textContent = '▶ Écouter à partir d\'ici'; };
+    previewSrc.start(0, +$('start').value);
+    this.textContent = '■ Stop';
+  });
+
+  // ---- Caméra
+  function startCam(){
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      msg("Ce navigateur n'autorise pas la caméra. Ouvre la page dans Safari, en HTTPS."); return Promise.reject();
+    }
+    if(camStream) camStream.getTracks().forEach(function(t){t.stop()});
+    return navigator.mediaDevices.getUserMedia({
+      video:{facingMode:facing, width:{ideal:1080}, height:{ideal:1920}, frameRate:{ideal:30}},
+      audio: $('mic').checked ? {echoCancellation:false, noiseSuppression:false, autoGainControl:false} : false
+    }).then(function(s){
+      camStream = s;
+      var v = $('cam'); v.srcObject = s; v.classList.toggle('mirror', facing === 'user');
+      v.classList.remove('hide'); $('play').classList.add('hide');
+      $('camBtn').textContent = 'Caméra active ✓'; $('flip').disabled = false;
+      msg(''); updateRecBtn();
+    }).catch(function(e){
+      if(e) msg("Caméra refusée ou indisponible. Autorise-la dans Réglages > Safari > Caméra.");
+    });
+  }
+  $('camBtn').addEventListener('click', function(){ getCtx(); startCam(); });
+  $('flip').addEventListener('click', function(){ facing = facing === 'user' ? 'environment' : 'user'; startCam(); });
+  $('mic').addEventListener('change', function(){ if(camStream) startCam(); });
+
+  function updateRecBtn(){ $('rec').disabled = !(buffer && camStream); }
+
+  function pickMime(){
+    var list = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+    if(!window.MediaRecorder) return '';
+    for(var i=0;i<list.length;i++){ if(MediaRecorder.isTypeSupported(list[i])) return list[i]; }
+    return '';
+  }
+
+  // ---- Enregistrement
+  $('rec').addEventListener('click', function(){
+    if(recorder && recorder.state === 'recording'){ stopRec(); return; }
+    if(!window.MediaRecorder){ msg("Enregistrement non supporté par ce navigateur (iOS 14.3 ou plus requis)."); return; }
+    stopPreview(); $('prev').textContent = '▶ Écouter à partir d\'ici';
+    var c = getCtx(), n = 3;
+    $('rec').disabled = true;
+    var cnt = $('count'); cnt.style.display = 'flex'; cnt.textContent = n;
+    var iv = setInterval(function(){
+      n--;
+      if(n > 0){ cnt.textContent = n; }
+      else { clearInterval(iv); cnt.style.display = 'none'; beginRec(c); }
+    }, 1000);
+  });
+
+  function beginRec(c){
+    dest = c.createMediaStreamDestination();
+    var delay = c.createDelay(1); delay.delayTime.value = (+$('lat').value) / 1000;
+    var gain = c.createGain(); gain.gain.value = 1;
+    recSrc = c.createBufferSource(); recSrc.buffer = buffer;
+    recSrc.connect(gain); gain.connect(c.destination);   // ce que tu entends
+    gain.connect(delay); delay.connect(dest);            // ce qui est enregistré (propre, sans micro)
+    if($('mic').checked && camStream.getAudioTracks().length){
+      var ms = c.createMediaStreamSource(new MediaStream(camStream.getAudioTracks()));
+      ms.connect(dest);
+    }
+    var tracks = camStream.getVideoTracks().concat(dest.stream.getAudioTracks());
+    mime = pickMime();
+    chunks = [];
+    try{
+      recorder = mime ? new MediaRecorder(new MediaStream(tracks), {mimeType:mime, videoBitsPerSecond:8000000}) : new MediaRecorder(new MediaStream(tracks));
+    }catch(e){ msg("Impossible de démarrer l'enregistrement : " + e.message); $('rec').disabled = false; return; }
+    mime = recorder.mimeType || mime;
+    recorder.ondataavailable = function(e){ if(e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = finishRec;
+    recorder.start(500);
+    recSrc.start(0, +$('start').value);
+    recSrc.onended = function(){ if(recorder && recorder.state === 'recording') setTimeout(stopRec, 300); };
+    $('recbadge').style.display = 'block';
+    $('rec').textContent = '■ Arrêter'; $('rec').disabled = false;
+  }
+
+  function stopRec(){
+    if(recSrc){ try{recSrc.stop()}catch(e){} recSrc = null; }
+    if(recorder && recorder.state === 'recording') recorder.stop();
+  }
+
+  function finishRec(){
+    $('recbadge').style.display = 'none';
+    $('rec').textContent = '● Filmer';
+    var type = (mime || 'video/mp4').split(';')[0];
+    blob = new Blob(chunks, {type:type});
+    var url = URL.createObjectURL(blob);
+    var ext = type.indexOf('mp4') > -1 ? 'mp4' : 'webm';
+    var p = $('play'); p.src = url; p.classList.remove('hide'); $('cam').classList.add('hide');
+    var dl = $('dl'); dl.href = url; dl.download = 'reel-' + Date.now() + '.' + ext; dl.classList.remove('hide');
+    $('recControls').classList.add('hide'); $('doneControls').classList.remove('hide');
+    msg('Vérifie la prise. Si elle te plaît, enregistre-la.');
+  }
+
+  $('share').addEventListener('click', function(){
+    if(!blob) return;
+    var type = blob.type, ext = type.indexOf('mp4') > -1 ? 'mp4' : 'webm';
+    var file = new File([blob], 'reel-' + Date.now() + '.' + ext, {type:type});
+    if(navigator.canShare && navigator.canShare({files:[file]})){
+      navigator.share({files:[file]}).catch(function(){});
+    } else {
+      msg("Partage indisponible : utilise le bouton Télécharger.");
+    }
+  });
+
+  $('redo').addEventListener('click', function(){
+    var p = $('play'); p.pause(); p.removeAttribute('src'); p.load(); blob = null;
+    $('doneControls').classList.add('hide'); $('recControls').classList.remove('hide');
+    $('dl').classList.add('hide'); msg('');
+    startCam();
+  });
+})();
+</script>
+</body>
+</html>
