@@ -24,6 +24,15 @@ input[type=range]{width:100%}
 .stage{--ar:.5625;position:relative;background:#000;border-radius:16px;overflow:hidden;width:min(100%,calc(70vh*var(--ar)));aspect-ratio:var(--ar);margin:0 auto 6px}
 .stage video{width:100%;height:100%;object-fit:contain;display:block}
 #camInfo{text-align:center;margin-bottom:12px}
+#closeCam{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 8px);right:12px;z-index:13;width:auto;margin:0;padding:8px 14px;background:rgba(0,0,0,.6);font-size:14px}
+body.cam{overflow:hidden;background:#000}
+body.cam .stage{position:fixed;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0;margin:0;z-index:10}
+body.cam #closeCam{display:block}
+body.cam #camInfo{position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:12px;z-index:12;background:rgba(0,0,0,.55);color:#fff;padding:3px 8px;border-radius:8px;font-size:11px;margin:0;max-width:60%;text-align:left}
+body.cam #recControls,body.cam #doneControls{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 16px);z-index:12}
+body.cam #msg{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 84px);z-index:12;text-align:center;background:rgba(0,0,0,.55);border-radius:8px}
+body.cam #msg:empty{display:none}
+body.cam #recbadge{top:calc(env(safe-area-inset-top) + 44px)}
 .stage video.mirror{transform:scaleX(-1)}
 #count{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:120px;font-weight:800;background:rgba(0,0,0,.35)}
 #recbadge{position:absolute;top:12px;left:12px;background:var(--acc);padding:4px 10px;border-radius:99px;font-size:13px;font-weight:700;display:none}
@@ -36,7 +45,8 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
 <body>
 <main>
 <h1>Studio Reel</h1>
-<p class="sub">Filme-toi avec ta musique qui joue. Elle est enregistrée directement dans la vidéo, déjà calée sur l'image.</p>
+<p class="sub">Filme-toi avec ta musique qui joue. Elle est enregistrée directement dans la vidéo, déjà calée sur l'image. <strong>Version 4</strong></p>
+<button id="closeCam">✕ Réglages</button>
 
 <div class="card">
   <h2>1 · Ta musique</h2>
@@ -158,12 +168,15 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
       };
       v.classList.remove('hide'); $('play').classList.add('hide');
       $('camBtn').textContent = 'Caméra active ✓'; $('flip').disabled = false;
+      document.body.classList.add('cam');
       msg(''); updateRecBtn();
     }).catch(function(e){
       if(e) msg("Caméra refusée ou indisponible. Autorise-la dans Réglages > Safari > Caméra.");
     });
   }
   $('camBtn').addEventListener('click', function(){ getCtx(); startCam(); });
+  $('closeCam').addEventListener('click', function(){ document.body.classList.remove('cam'); window.scrollTo(0,0); });
+  $('play').addEventListener('click', function(){ if(this.paused) this.play().catch(function(){}); else this.pause(); });
   $('flip').addEventListener('click', function(){ facing = facing === 'user' ? 'environment' : 'user'; startCam(); });
   $('mic').addEventListener('change', function(){ if(camStream) startCam(); });
   $('fmt').addEventListener('change', function(){ if(camStream) startCam(); });
@@ -231,7 +244,9 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
     blob = new Blob(chunks, {type:type});
     var url = URL.createObjectURL(blob);
     var ext = type.indexOf('mp4') > -1 ? 'mp4' : 'webm';
-    var p = $('play'); p.src = url; p.classList.remove('hide'); $('cam').classList.add('hide');
+    var p = $('play'); p.removeAttribute('controls'); p.loop = true; p.src = url; p.classList.remove('hide'); $('cam').classList.add('hide');
+    p.play().catch(function(){});
+    document.body.classList.add('cam');
     var dl = $('dl'); dl.href = url; dl.download = 'reel-' + Date.now() + '.' + ext; dl.classList.remove('hide');
     $('recControls').classList.add('hide'); $('doneControls').classList.remove('hide');
     msg('Vérifie la prise. Si elle te plaît, enregistre-la.');
