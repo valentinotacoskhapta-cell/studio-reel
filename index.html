@@ -21,19 +21,30 @@ input[type=range]{width:100%}
 .row{display:flex;gap:8px;align-items:center;justify-content:space-between}
 .row button{margin-top:0}
 .small{font-size:13px;color:var(--mut)}
-.stage{--ar:.5625;position:relative;background:#000;border-radius:16px;overflow:hidden;width:min(100%,calc(70vh*var(--ar)));aspect-ratio:var(--ar);margin:0 auto 6px}
-.stage video{width:100%;height:100%;object-fit:contain;display:block}
+/* Zone d'aperçu : le cadre (.frame) a exactement le format du fichier enregistré */
+.stage{display:flex;align-items:center;justify-content:center;margin:0 auto 6px}
+.frame{--ar:.5625;position:relative;background:#000;border-radius:16px;overflow:hidden;width:min(100%,calc(70vh*var(--ar)));aspect-ratio:var(--ar)}
+.frame canvas,.frame video{position:absolute;inset:0;width:100%;height:100%;display:block}
+.frame video{object-fit:contain}
+.frame canvas.mirror{transform:scaleX(-1)}
+#camVid{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
+/* Repères de cadrage : uniquement à l'écran, jamais dans la vidéo */
+#guides{position:absolute;inset:0;pointer-events:none}
+#guides.off{display:none}
+#guides i{position:absolute;background:rgba(255,255,255,.7);box-shadow:0 0 2px rgba(0,0,0,.7)}
+#guides i.h{left:0;right:0;height:1px}
+#guides i.v{top:0;bottom:0;width:1px}
+#guides b{position:absolute;right:6px;font:600 10px/1 -apple-system,system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;transform:translateY(-120%)}
 #camInfo{text-align:center;margin-bottom:12px}
 #closeCam{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 8px);right:12px;z-index:13;width:auto;margin:0;padding:8px 14px;background:rgba(0,0,0,.6);font-size:14px}
 body.cam{overflow:hidden;background:#000}
-body.cam .stage{position:fixed;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0;margin:0;z-index:10}
+body.cam .stage{position:fixed;inset:0;margin:0;z-index:10;background:#000}
+body.cam .frame{width:min(100vw,calc(100vh*var(--ar)));width:min(100vw,calc(100dvh*var(--ar)));border-radius:0}
 body.cam #closeCam{display:block}
 body.cam #camInfo{position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:12px;z-index:12;background:rgba(0,0,0,.55);color:#fff;padding:3px 8px;border-radius:8px;font-size:11px;margin:0;max-width:60%;text-align:left}
 body.cam #recControls,body.cam #doneControls{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 16px);z-index:12}
 body.cam #msg{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 84px);z-index:12;text-align:center;background:rgba(0,0,0,.55);border-radius:8px}
 body.cam #msg:empty{display:none}
-body.cam #recbadge{top:calc(env(safe-area-inset-top) + 44px)}
-.stage video.mirror{transform:scaleX(-1)}
 #count{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:120px;font-weight:800;background:rgba(0,0,0,.35)}
 #recbadge{position:absolute;top:12px;left:12px;background:var(--acc);padding:4px 10px;border-radius:99px;font-size:13px;font-weight:700;display:none}
 label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
@@ -45,7 +56,7 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
 <body>
 <main>
 <h1>Studio Reel</h1>
-<p class="sub">Filme-toi avec ta musique qui joue. Elle est enregistrée directement dans la vidéo, déjà calée sur l'image. <strong>Version 4</strong></p>
+<p class="sub">Filme-toi avec ta musique qui joue. Elle est enregistrée directement dans la vidéo, déjà calée sur l'image. <strong>Version 5</strong></p>
 <button id="closeCam">✕ Réglages</button>
 
 <div class="card">
@@ -66,22 +77,33 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
     <button id="flip" disabled style="width:auto">🔄</button>
   </div>
   <div class="row" style="margin-top:12px"><span>Cadrage</span>
-    <select id="fmt" style="font:600 16px inherit;padding:8px;border-radius:10px;background:#2a2a35;color:#f4f4f6;border:0">
-      <option value="wide" selected>Large 3:4 (tout le champ)</option>
-      <option value="tall">Plein écran 9:16 (zoomé)</option>
+    <select id="fmt" autocomplete="off" style="font:600 16px inherit;padding:8px;border-radius:10px;background:#2a2a35;color:#f4f4f6;border:0">
+      <option value="tall" selected>Plein écran 9:16</option>
+      <option value="wide">Large 3:4</option>
     </select></div>
-  <label class="chk"><input id="mic" type="checkbox"> Enregistrer aussi ma voix (micro)</label>
+  <label class="chk"><input id="guidesChk" type="checkbox" checked autocomplete="off"> Repères de cadrage (à l'écran seulement)</label>
+  <label class="chk"><input id="mic" type="checkbox" autocomplete="off"> Enregistrer aussi ma voix (micro)</label>
   <div class="small">Si tu actives le micro, mets des écouteurs, sinon le micro capte la musique du haut-parleur.</div>
   <div class="row" style="margin-top:12px"><span>Compensation Bluetooth</span><strong id="latval">0 ms</strong></div>
   <input id="lat" type="range" min="0" max="400" step="10" value="0">
   <div class="small">Écouteurs AirPods : essaie 150 à 250 ms. Haut-parleur ou filaire : 0.</div>
 </div>
 
+<video id="camVid" playsinline muted autoplay></video>
 <div class="stage" id="stage">
-  <video id="cam" playsinline muted autoplay></video>
-  <video id="play" class="hide" playsinline controls></video>
-  <div id="recbadge">● REC</div>
-  <div id="count"></div>
+  <div class="frame" id="frame">
+    <canvas id="out" width="720" height="1280"></canvas>
+    <video id="play" class="hide" playsinline></video>
+    <div id="guides">
+      <i class="h" style="top:10%"></i><b style="top:10%">tête</b>
+      <i class="h" style="top:35%"></i><b style="top:35%">épaules</b>
+      <i class="h" style="top:88%"></i><b style="top:88%">hanches</b>
+      <i class="v" style="left:10%"></i>
+      <i class="v" style="right:10%"></i>
+    </div>
+    <div id="recbadge">● REC</div>
+    <div id="count"></div>
+  </div>
 </div>
 <div id="camInfo" class="small"></div>
 
@@ -101,7 +123,9 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
   var $ = function(id){return document.getElementById(id)};
   var ctx = null, buffer = null, camStream = null, facing = 'user';
   var previewSrc = null, recSrc = null, recorder = null, chunks = [], blob = null, mime = '';
-  var dest = null, timerStop = null;
+  var dest = null;
+  var cv = $('out'), g = cv.getContext('2d'), cam = $('camVid');
+  var outW = 720, outH = 1280, canvasStream = null, rafId = 0;
 
   function msg(t){ $('msg').textContent = t || ''; }
   function fmt(s){ s = Math.max(0, s); var m = Math.floor(s/60), r = Math.floor(s%60); return m + ':' + (r<10?'0':'') + r; }
@@ -110,6 +134,17 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
     if(ctx.state === 'suspended') ctx.resume();
     return ctx;
   }
+
+  // Le cadrage par défaut est TOUJOURS 9:16 (au chargement, au retour dans la page, après chaque prise)
+  function resetFormat(){ $('fmt').value = 'tall'; }
+  resetFormat();
+  $('guidesChk').checked = true;
+  window.addEventListener('pageshow', resetFormat);
+
+  // ---- Repères de cadrage (écran seulement)
+  function applyGuides(){ $('guides').classList.toggle('off', !$('guidesChk').checked); }
+  $('guidesChk').addEventListener('change', applyGuides);
+  applyGuides();
 
   // ---- Fichier audio
   $('file').addEventListener('change', function(){
@@ -145,28 +180,59 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
     this.textContent = '■ Stop';
   });
 
+  // ---- Cadrage : recadrage centré dans l'image de la caméra, dessiné sur un canvas.
+  // Le canvas est à la fois l'aperçu et la source de l'enregistrement : pixels droits, sans rotation.
+  function ratio(){ return $('fmt').value === 'wide' ? 3/4 : 9/16; }
+  function cropOf(sw, sh, r){
+    var cw, ch;
+    if(sw/sh > r){ ch = sh; cw = Math.round(sh*r); } else { cw = sw; ch = Math.round(sw/r); }
+    return {cw:cw, ch:ch, sx:Math.round((sw-cw)/2), sy:Math.round((sh-ch)/2)};
+  }
+  function configure(){
+    var sw = cam.videoWidth, sh = cam.videoHeight;
+    if(!sw || !sh) return;
+    var r = ratio(), c = cropOf(sw, sh, r), tall = (r < .6);
+    // 1080x1920 si la caméra le permet (recadrage natif assez grand), sinon 720x1280 (3:4 : 1080x1440 / 720x960)
+    if(tall){ outW = c.ch >= 1800 ? 1080 : 720; outH = outW === 1080 ? 1920 : 1280; }
+    else    { outW = c.ch >= 1400 ? 1080 : 720; outH = outW === 1080 ? 1440 : 960; }
+    cv.width = outW; cv.height = outH;
+    $('frame').style.setProperty('--ar', (outW/outH).toFixed(5));
+    cv.classList.toggle('mirror', facing === 'user');   // miroir à l'écran seulement, le fichier n'est pas inversé
+    if(canvasStream) canvasStream.getTracks().forEach(function(t){t.stop()});
+    canvasStream = cv.captureStream ? cv.captureStream(30) : null;
+    $('camInfo').textContent = 'Caméra ' + sw + '×' + sh + ' → fichier ' + outW + '×' + outH + ' (portrait)';
+    if(!rafId) draw();
+  }
+  function draw(){
+    rafId = requestAnimationFrame(draw);
+    var sw = cam.videoWidth, sh = cam.videoHeight;
+    if(!sw || !sh || cam.readyState < 2) return;
+    var c = cropOf(sw, sh, outW/outH);
+    g.drawImage(cam, c.sx, c.sy, c.cw, c.ch, 0, 0, outW, outH);
+  }
+
   // ---- Caméra
   function startCam(){
     if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
       msg("Ce navigateur n'autorise pas la caméra. Ouvre la page dans Safari, en HTTPS."); return Promise.reject();
     }
+    if(recorder && recorder.state === 'recording') return Promise.resolve();
     if(camStream) camStream.getTracks().forEach(function(t){t.stop()});
+    var tall = ($('fmt').value === 'tall');
     return navigator.mediaDevices.getUserMedia({
-      video: ($('fmt').value === 'tall')
+      video: tall
         ? {facingMode:facing, width:{ideal:1080}, height:{ideal:1920}, aspectRatio:{ideal:9/16}, frameRate:{ideal:30}}
         : {facingMode:facing, height:{ideal:1440}, aspectRatio:{ideal:3/4}, frameRate:{ideal:30}},
       audio: $('mic').checked ? {echoCancellation:false, noiseSuppression:false, autoGainControl:false} : false
     }).then(function(s){
       camStream = s;
-      var v = $('cam'); v.srcObject = s; v.classList.toggle('mirror', facing === 'user');
-      v.onloadedmetadata = function(){
-        var w = v.videoWidth, h = v.videoHeight;
-        if(w && h){
-          $('stage').style.setProperty('--ar', (w/h).toFixed(4));
-          $('camInfo').textContent = 'Image filmée : ' + w + '×' + h + (w > h ? ' (paysage : tourne le téléphone ou active le verrouillage portrait)' : ' (portrait)');
-        }
-      };
-      v.classList.remove('hide'); $('play').classList.add('hide');
+      cam.srcObject = s;
+      cam.onloadedmetadata = function(){ configure(); };
+      cam.onresize = function(){ if(!(recorder && recorder.state === 'recording')) configure(); };
+      var pr = cam.play(); if(pr && pr.catch) pr.catch(function(){});
+      if(cam.videoWidth) configure();
+      cv.classList.remove('hide'); $('play').classList.add('hide');
+      applyGuides(); $('guides').classList.remove('hide');
       $('camBtn').textContent = 'Caméra active ✓'; $('flip').disabled = false;
       document.body.classList.add('cam');
       msg(''); updateRecBtn();
@@ -194,6 +260,7 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
   $('rec').addEventListener('click', function(){
     if(recorder && recorder.state === 'recording'){ stopRec(); return; }
     if(!window.MediaRecorder){ msg("Enregistrement non supporté par ce navigateur (iOS 14.3 ou plus requis)."); return; }
+    if(!canvasStream){ msg("Ce navigateur ne permet pas d'enregistrer le cadrage. Mets Safari à jour (iOS 14.3 ou plus)."); return; }
     stopPreview(); $('prev').textContent = '▶ Écouter à partir d\'ici';
     var c = getCtx(), n = 3;
     $('rec').disabled = true;
@@ -216,11 +283,12 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
       var ms = c.createMediaStreamSource(new MediaStream(camStream.getAudioTracks()));
       ms.connect(dest);
     }
-    var tracks = camStream.getVideoTracks().concat(dest.stream.getAudioTracks());
+    var tracks = canvasStream.getVideoTracks().concat(dest.stream.getAudioTracks());
     mime = pickMime();
     chunks = [];
+    var bps = outW >= 1080 ? 10000000 : 6000000;
     try{
-      recorder = mime ? new MediaRecorder(new MediaStream(tracks), {mimeType:mime, videoBitsPerSecond:8000000}) : new MediaRecorder(new MediaStream(tracks));
+      recorder = mime ? new MediaRecorder(new MediaStream(tracks), {mimeType:mime, videoBitsPerSecond:bps}) : new MediaRecorder(new MediaStream(tracks));
     }catch(e){ msg("Impossible de démarrer l'enregistrement : " + e.message); $('rec').disabled = false; return; }
     mime = recorder.mimeType || mime;
     recorder.ondataavailable = function(e){ if(e.data && e.data.size) chunks.push(e.data); };
@@ -242,13 +310,15 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
     $('rec').textContent = '● Filmer';
     var type = (mime || 'video/mp4').split(';')[0];
     blob = new Blob(chunks, {type:type});
+    window.__lastTake = blob;
     var url = URL.createObjectURL(blob);
     var ext = type.indexOf('mp4') > -1 ? 'mp4' : 'webm';
-    var p = $('play'); p.removeAttribute('controls'); p.loop = true; p.src = url; p.classList.remove('hide'); $('cam').classList.add('hide');
+    var p = $('play'); p.removeAttribute('controls'); p.loop = true; p.src = url; p.classList.remove('hide'); cv.classList.add('hide'); $('guides').classList.add('hide');
     p.play().catch(function(){});
     document.body.classList.add('cam');
     var dl = $('dl'); dl.href = url; dl.download = 'reel-' + Date.now() + '.' + ext; dl.classList.remove('hide');
     $('recControls').classList.add('hide'); $('doneControls').classList.remove('hide');
+    resetFormat();   // après une prise, le défaut revient à 9:16
     msg('Vérifie la prise. Si elle te plaît, enregistre-la.');
   }
 
@@ -267,6 +337,7 @@ label.chk{display:flex;gap:10px;align-items:center;margin-top:10px}
     var p = $('play'); p.pause(); p.removeAttribute('src'); p.load(); blob = null;
     $('doneControls').classList.add('hide'); $('recControls').classList.remove('hide');
     $('dl').classList.add('hide'); msg('');
+    resetFormat();
     startCam();
   });
 })();
